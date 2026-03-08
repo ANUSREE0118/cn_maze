@@ -12,7 +12,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 const rooms = new Map();
 const MAZE_W = 17, MAZE_H = 17;
 const FOG_INTERVAL = 12000, FOG_STEPS = 8, FOG_MAX = 0.88;
-const PLAYER_COLORS = ['#ff4444','#44ff88','#4488ff','#ffdd44','#ff44ff','#44ffff','#ff8844','#88ff44','#cc44ff','#ff4488'];
+const PLAYER_COLORS = ['#ff4444', '#44ff88', '#4488ff', '#ffdd44', '#ff44ff', '#44ffff', '#ff8844', '#88ff44', '#cc44ff', '#ff4488'];
 
 // ─── Seeded RNG ───────────────────────────────────────────────────────────────
 function makeRng(seed) {
@@ -37,10 +37,10 @@ function generateMaze(W, H, seed) {
   const visited = Array.from({ length: H }, () => new Array(W).fill(false));
 
   const DIRS = [
-    { dx: 0, dy: -1, wall: 'top',    opp: 'bottom' },
-    { dx: 1, dy:  0, wall: 'right',  opp: 'left'   },
-    { dx: 0, dy:  1, wall: 'bottom', opp: 'top'    },
-    { dx:-1, dy:  0, wall: 'left',   opp: 'right'  },
+    { dx: 0, dy: -1, wall: 'top', opp: 'bottom' },
+    { dx: 1, dy: 0, wall: 'right', opp: 'left' },
+    { dx: 0, dy: 1, wall: 'bottom', opp: 'top' },
+    { dx: -1, dy: 0, wall: 'left', opp: 'right' },
   ];
 
   const stack = [{ x: 1, y: 1 }];
@@ -57,17 +57,17 @@ function generateMaze(W, H, seed) {
     const dir = avail[0];
     const mx = x + dir.dx, my = y + dir.dy;
     const nx = x + dir.dx * 2, ny = y + dir.dy * 2;
-    grid[y][x][dir.wall]   = false;
+    grid[y][x][dir.wall] = false;
     grid[my][mx][dir.wall] = false;
-    grid[my][mx][dir.opp]  = false;
-    grid[ny][nx][dir.opp]  = false;
+    grid[my][mx][dir.opp] = false;
+    grid[ny][nx][dir.opp] = false;
     visited[ny][nx] = true;
     stack.push({ x: nx, y: ny });
   }
 
   // Guarantee outer walls
-  for (let x = 0; x < W; x++) { grid[0][x].top = true; grid[H-1][x].bottom = true; }
-  for (let y = 0; y < H; y++) { grid[y][0].left = true; grid[y][W-1].right = true; }
+  for (let x = 0; x < W; x++) { grid[0][x].top = true; grid[H - 1][x].bottom = true; }
+  for (let y = 0; y < H; y++) { grid[y][0].left = true; grid[y][W - 1].right = true; }
 
   return grid;
 }
@@ -91,7 +91,7 @@ function placeObjects(W, H, rng, mode, numPlayers) {
   const pick = () => freeCells[idx++];
 
   // Resources
-  const rCount = mode === 'resource-management' ? 14 : 7;
+  const rCount = mode === 'resource-management' ? 30 : 20;
   for (let i = 0; i < rCount; i++) { const c = pick(); if (c) add('resource', c.x, c.y, { collected: false, value: 1 }); }
 
   // Switches
@@ -104,17 +104,35 @@ function placeObjects(W, H, rng, mode, numPlayers) {
   // Exit gate (near far corner)
   add('exit', W - 2, H - 2, { locked: true });
 
+  // Portals
+  const pCount = mode === 'battle-royale' ? 4 : 2;
+  const portals = [];
+  for (let i = 0; i < pCount * 2; i++) {
+    const c = pick();
+    if (c) portals.push({ type: 'portal', x: c.x, y: c.y, id: `portal_${Date.now()}_${i}` });
+  }
+  // Pair portals
+  for (let i = 0; i < portals.length; i += 2) {
+    if (portals[i] && portals[i + 1]) {
+      portals[i].targetId = portals[i + 1].id;
+      portals[i + 1].targetId = portals[i].id;
+      portals[i].targetPos = { x: portals[i + 1].x, z: portals[i + 1].y };
+      portals[i + 1].targetPos = { x: portals[i].x, z: portals[i].y };
+      objs.push(portals[i], portals[i + 1]);
+    }
+  }
+
   return objs;
 }
 
 // ─── Spawn Positions ──────────────────────────────────────────────────────────
 function spawnPositions(W, H) {
   return [
-    { x:1,   y:1   }, { x:W-2, y:1   }, { x:1,   y:H-2 }, { x:W-2, y:H-2 },
-    { x:Math.floor(W/2), y:1 }, { x:Math.floor(W/2), y:H-2 },
-    { x:1,   y:Math.floor(H/2) }, { x:W-2, y:Math.floor(H/2) },
-    { x:Math.floor(W/3), y:Math.floor(H/3) },
-    { x:Math.floor(2*W/3), y:Math.floor(2*H/3) }
+    { x: 1, y: 1 }, { x: W - 2, y: 1 }, { x: 1, y: H - 2 }, { x: W - 2, y: H - 2 },
+    { x: Math.floor(W / 2), y: 1 }, { x: Math.floor(W / 2), y: H - 2 },
+    { x: 1, y: Math.floor(H / 2) }, { x: W - 2, y: Math.floor(H / 2) },
+    { x: Math.floor(W / 3), y: Math.floor(H / 3) },
+    { x: Math.floor(2 * W / 3), y: Math.floor(2 * H / 3) }
   ];
 }
 
@@ -200,8 +218,8 @@ io.on('connection', socket => {
 
   socket.on('join-room', ({ roomCode, playerName }) => {
     const room = rooms.get(roomCode);
-    if (!room)                     return socket.emit('error', { message: 'Room not found' });
-    if (room.state !== 'lobby')    return socket.emit('error', { message: 'Game already started' });
+    if (!room) return socket.emit('error', { message: 'Room not found' });
+    if (room.state !== 'lobby') return socket.emit('error', { message: 'Game already started' });
     if (room.players.length >= 10) return socket.emit('error', { message: 'Room full (max 10)' });
     const player = {
       id: socket.id, name: playerName.slice(0, 16),
@@ -299,7 +317,7 @@ io.on('connection', socket => {
 
     room.gameObjects.forEach(obj => {
       const dist = Math.hypot(obj.x - cx, obj.y - cz);
-      if (dist > 1.2) return;
+      if (dist > 2.0) return; // increased pickup radius
 
       if (obj.type === 'resource' && !obj.collected) {
         obj.collected = true; p.resources++;
@@ -326,6 +344,13 @@ io.on('connection', socket => {
         io.to(socket.roomCode).emit('player-escaped', { playerId: socket.id });
         checkWin(socket.roomCode);
       }
+      if (obj.type === 'portal') {
+        // Debounce portal teleport server-side
+        if (!p.lastPortalTime || Date.now() - p.lastPortalTime > 3000) {
+          p.lastPortalTime = Date.now();
+          socket.emit('portal-teleport', { position: obj.targetPos });
+        }
+      }
     });
 
     // Trap check
@@ -338,6 +363,26 @@ io.on('connection', socket => {
       io.to(socket.roomCode).emit('trap-triggered', { trapId: trap.id });
       if (p.health <= 0) killPlayer(socket.roomCode, socket.id, trap.placedBy);
     });
+  });
+
+  socket.on('catch-survivor', ({ targetId }) => {
+    const room = rooms.get(socket.roomCode); if (!room) return;
+    const p = room.players.find(p => p.id === socket.id);
+    if (!p || !p.isAlive || p.role !== 'hunter') return;
+
+    const target = room.players.find(t => t.id === targetId);
+    if (!target || !target.isAlive) return;
+
+    // Validate using a generous latency boundary (4.0 cells)
+    const cx = p.position.x, cz = p.position.z !== undefined ? p.position.z : p.position.y;
+    const tx = target.position.x, tz = target.position.z !== undefined ? target.position.z : target.position.y;
+    const dist = Math.hypot(tx - cx, tz - cz);
+
+    if (dist < 4.0) {
+      target.health = 0;
+      io.to(socket.roomCode).emit('player-hurt', { playerId: target.id, health: 0, by: p.id });
+      killPlayer(socket.roomCode, target.id, p.id);
+    }
   });
 
   socket.on('use-ability', ({ ability, targetId, position }) => {

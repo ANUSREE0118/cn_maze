@@ -5,14 +5,12 @@
 
 // ─── A-Frame Custom Components ─────────────────────────────────────────────────
 
-// Torch flicker
+// Flashlight pulse
 AFRAME.registerComponent('torch-flicker', {
   tick(time) {
-    const f = 1.8 + Math.sin(time * 0.003) * 0.4 + Math.sin(time * 0.007) * 0.2 +
-              (Math.random() < 0.04 ? (Math.random() - 0.5) * 0.8 : 0);
+    const f = 1.8 + Math.sin(time * 0.002) * 0.2;
     this.el.setAttribute('light', 'intensity', Math.max(0.5, f));
-    const r = Math.floor(255), g = Math.floor(140 + Math.sin(time * 0.005) * 20), b = 30;
-    this.el.setAttribute('light', 'color', `rgb(${r},${g},${b})`);
+    // Color set elsewhere
   }
 });
 
@@ -32,52 +30,28 @@ AFRAME.registerComponent('billboard', {
 function makeWallTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#1a0c00'; ctx.fillRect(0, 0, 256, 256);
-  const bW = 64, bH = 28;
-  for (let row = 0; row < 10; row++) {
-    const off = row % 2 === 0 ? 0 : bW / 2;
-    for (let col = -1; col < 5; col++) {
-      const x = col * bW + off, y = row * bH;
-      const v = 0.35 + Math.random() * 0.25;
-      ctx.fillStyle = `rgb(${Math.floor(200*v)},${Math.floor(100*v)},${Math.floor(8*v)})`;
-      ctx.fillRect(x+2, y+2, bW-4, bH-4);
-      // crack
-      if (Math.random() < 0.3) {
-        ctx.strokeStyle = `rgba(0,0,0,0.3)`; ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(x + Math.random()*bW, y + Math.random()*bH);
-        ctx.lineTo(x + Math.random()*bW, y + Math.random()*bH);
-        ctx.stroke();
-      }
-    }
-    ctx.fillStyle = '#0a0500';
-    ctx.fillRect(0, row * bH, 256, 2);
-  }
-  // Add grime overlay
-  for (let i = 0; i < 1200; i++) {
-    const px = Math.random()*256, py = Math.random()*256, s = Math.random()*3+1;
-    ctx.fillStyle = `rgba(0,0,0,${Math.random()*0.2})`;
-    ctx.fillRect(px, py, s, s);
-  }
+  ctx.fillStyle = '#0a0a1a'; ctx.fillRect(0, 0, 256, 256);
+  // Grid lines
+  ctx.strokeStyle = '#2233aa'; ctx.lineWidth = 4;
+  ctx.strokeRect(0, 0, 256, 256);
+  // Hexagons or just nice sci-fi panels
+  ctx.fillStyle = '#111122';
+  ctx.fillRect(16, 16, 224, 224);
+  // Glowing stripe
+  ctx.fillStyle = '#00ffff';
+  ctx.fillRect(0, 120, 256, 16);
   return c.toDataURL();
 }
 
 function makeFloorTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#0d0800'; ctx.fillRect(0, 0, 256, 256);
-  const tS = 32;
-  for (let ty = 0; ty < 8; ty++) {
-    for (let tx = 0; tx < 8; tx++) {
-      const v = 0.25 + Math.random() * 0.15;
-      ctx.fillStyle = `rgb(${Math.floor(80*v)},${Math.floor(50*v)},${Math.floor(20*v)})`;
-      ctx.fillRect(tx*tS+1, ty*tS+1, tS-2, tS-2);
-    }
-  }
-  ctx.strokeStyle = '#060300'; ctx.lineWidth = 2;
-  for (let i = 0; i <= 8; i++) {
-    ctx.beginPath(); ctx.moveTo(i*tS, 0); ctx.lineTo(i*tS, 256); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, i*tS); ctx.lineTo(256, i*tS); ctx.stroke();
+  ctx.fillStyle = '#050510'; ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = '#00ffff'; ctx.lineWidth = 2;
+  const tS = 64;
+  for (let i = 0; i <= 4; i++) {
+    ctx.beginPath(); ctx.moveTo(i * tS, 0); ctx.lineTo(i * tS, 256); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i * tS); ctx.lineTo(256, i * tS); ctx.stroke();
   }
   return c.toDataURL();
 }
@@ -85,13 +59,9 @@ function makeFloorTexture() {
 function makeCeilingTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#080400'; ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 2000; i++) {
-    const px = Math.random()*256, py = Math.random()*256;
-    const v = Math.random() * 0.1;
-    ctx.fillStyle = `rgba(100,60,10,${v})`;
-    ctx.fillRect(px, py, 2, 2);
-  }
+  ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = '#222222'; ctx.lineWidth = 2;
+  ctx.strokeRect(0, 0, 256, 256);
   return c.toDataURL();
 }
 
@@ -101,44 +71,44 @@ function makeCeilingTexture() {
 
 class MazeGame {
   constructor() {
-    this.socket       = io();
-    this.playerId     = null;
-    this.roomCode     = null;
-    this.isHost       = false;
-    this.playerName   = '';
-    this.role         = null;
-    this.myColor      = '#ffffff';
-    this.maze         = null;
-    this.mazeW        = 17;
-    this.mazeH        = 17;
-    this.CELL         = 3;       // world units per cell
-    this.WALL_H       = 3.2;
-    this.WALL_T       = 0.25;
-    this.players      = new Map();   // id → playerData
-    this.avatarEls    = new Map();   // id → a-entity
-    this.gameObjects  = [];
-    this.objectEls    = new Map();
-    this.traps        = [];
-    this.isAlive      = true;
-    this.myHealth     = 100;
-    this.myResources  = 0;
-    this.fogLevel     = 0;
-    this.gameMode     = 'timer';
+    this.socket = io();
+    this.playerId = null;
+    this.roomCode = null;
+    this.isHost = false;
+    this.playerName = '';
+    this.role = null;
+    this.myColor = '#ffffff';
+    this.maze = null;
+    this.mazeW = 17;
+    this.mazeH = 17;
+    this.CELL = 3;       // world units per cell
+    this.WALL_H = 3.2;
+    this.WALL_T = 0.25;
+    this.players = new Map();   // id → playerData
+    this.avatarEls = new Map();   // id → a-entity
+    this.gameObjects = [];
+    this.objectEls = new Map();
+    this.traps = [];
+    this.isAlive = true;
+    this.myHealth = 100;
+    this.myResources = 0;
+    this.fogLevel = 0;
+    this.gameMode = 'timer';
     this.timerSeconds = 300;
     this.activatedSwitches = 0;
-    this.requiredSwitches  = 3;
-    this.exitUnlocked      = false;
-    this.inShadowMode      = false;
-    this.keys         = {};
-    this.velocity     = { x: 0, z: 0 };
-    this.lastPosSent  = 0;
+    this.requiredSwitches = 3;
+    this.exitUnlocked = false;
+    this.inShadowMode = false;
+    this.keys = {};
+    this.velocity = { x: 0, z: 0 };
+    this.lastPosSent = 0;
     this.lastFootstep = 0;
     this.selectedMode = 'timer';
-    this.sceneReady   = false;
-    this.wallTexSrc   = null;
-    this.floorTexSrc  = null;
-    this.ceilTexSrc   = null;
-    this.hudPlayers   = new Map();
+    this.sceneReady = false;
+    this.wallTexSrc = null;
+    this.floorTexSrc = null;
+    this.ceilTexSrc = null;
+    this.hudPlayers = new Map();
     this._abilityCooldowns = {};
     this._chatVisible = false;
     this._damageFlash = null;
@@ -157,8 +127,8 @@ class MazeGame {
     s.on('room-created', d => {
       this.playerId = d.playerId;
       this.roomCode = d.roomCode;
-      this.isHost   = true;
-      this.myColor  = d.player.color;
+      this.isHost = true;
+      this.myColor = d.player.color;
       this.players.set(d.playerId, d.player);
       this._showWaiting(d.roomCode, [d.player]);
     });
@@ -166,7 +136,7 @@ class MazeGame {
     s.on('room-joined', d => {
       this.playerId = d.playerId;
       this.roomCode = d.roomCode;
-      this.myColor  = d.player.color;
+      this.myColor = d.player.color;
       d.players.forEach(p => this.players.set(p.id, p));
       this._showWaiting(d.roomCode, d.players);
     });
@@ -208,17 +178,17 @@ class MazeGame {
     s.on('error', d => this._showError(d.message));
 
     s.on('game-started', d => {
-      this.maze       = d.maze;
-      this.mazeW      = d.mazeW;
-      this.mazeH      = d.mazeH;
-      this.gameMode   = d.gameMode;
+      this.maze = d.maze;
+      this.mazeW = d.mazeW;
+      this.mazeH = d.mazeH;
+      this.gameMode = d.gameMode;
       this.gameObjects = d.gameObjects;
       d.players.forEach(p => this.players.set(p.id, p));
       this._initGame();
     });
 
     s.on('role-assigned', d => {
-      this.role    = d.role;
+      this.role = d.role;
       this.myColor = d.color;
       const badge = document.getElementById('role-badge');
       if (d.role === 'hunter') {
@@ -275,6 +245,10 @@ class MazeGame {
     });
 
     s.on('object-state', d => {
+      // Keep local state in sync to stop interact hints
+      const obj = this.gameObjects.find(o => o.id === d.id);
+      if (obj) obj.collected = d.collected;
+
       const el = this.objectEls.get(d.id);
       if (el && d.collected) {
         el.setAttribute('visible', false);
@@ -284,7 +258,7 @@ class MazeGame {
 
     s.on('switch-activated', d => {
       this.activatedSwitches = d.total;
-      this.requiredSwitches  = d.required;
+      this.requiredSwitches = d.required;
       sfx.switchActivate();
       const el = this.objectEls.get(d.switchId);
       if (el) el.setAttribute('material', 'color: #44ff88; emissive: #22ff44; emissiveIntensity: 1');
@@ -318,7 +292,7 @@ class MazeGame {
       const p = this.players.get(d.playerId);
       if (p) { p.isAlive = false; }
       const name = d.playerId === this.playerId ? 'You were' : `${p?.name || '?'} was`;
-      const by   = this.players.get(d.killedBy)?.name || 'the Hunter';
+      const by = this.players.get(d.killedBy)?.name || 'the Hunter';
       this._addChat(null, `💀 ${name} eliminated by ${by}`, '#ff4444');
       sfx.hunterKill();
       if (d.playerId === this.playerId) {
@@ -382,6 +356,14 @@ class MazeGame {
       sfx.ventTeleport();
     });
 
+    s.on('portal-teleport', d => {
+      this._teleport(d.position.x * this.CELL + this.CELL * 0.5, d.position.z * this.CELL + this.CELL * 0.5);
+      sfx.switchActivate();
+      this._addChat(null, '🌀 You entered a portal!', '#aa55ff');
+      // small delay before allowing movement again
+      setTimeout(() => { this.lastPosSent = 0; }, 100);
+    });
+
     s.on('chat', d => this._addChat(d.name, d.message, d.color));
 
     s.on('game-over', d => this._onGameOver(d));
@@ -415,7 +397,7 @@ class MazeGame {
 
       // Ability hotkeys
       if (this.role === 'hunter' && this.isAlive) {
-        const map = { Digit1:'trap', Digit2:'fake-corpse', Digit3:'shadow', Digit4:'vent', Digit5:'fake-footsteps' };
+        const map = { Digit1: 'trap', Digit2: 'fake-corpse', Digit3: 'shadow', Digit4: 'vent', Digit5: 'fake-footsteps' };
         if (map[e.code]) { e.preventDefault(); this.useAbility(map[e.code]); }
       }
     });
@@ -506,10 +488,10 @@ class MazeGame {
       const div = document.createElement('div');
       div.className = 'player-entry';
       const isMe = p.id === this.playerId;
-      const isH  = p.id === (this.isHost ? this.playerId : null);
+      const isH = p.id === (this.isHost ? this.playerId : null);
       div.innerHTML = `
         <div class="player-dot" style="background:${p.color}"></div>
-        <span class="player-entry-name">${p.name}${isMe?' (you)':''}${this.isHost && isMe?' 👑':''}</span>
+        <span class="player-entry-name">${p.name}${isMe ? ' (you)' : ''}${this.isHost && isMe ? ' 👑' : ''}</span>
         <span class="player-entry-ready">${p.isReady ? '✅' : '⬜'}</span>
       `;
       list.appendChild(div);
@@ -523,7 +505,7 @@ class MazeGame {
   }
 
   _modeName(mode) {
-    return { timer:'Timer Mode', 'switch-exit':'Switch Exit', 'resource-management':'Resources', 'battle-royale':'Battle Royale' }[mode] || mode;
+    return { timer: 'Timer Mode', 'switch-exit': 'Switch Exit', 'resource-management': 'Resources', 'battle-royale': 'Battle Royale' }[mode] || mode;
   }
 
   // ─── Game Init ──────────────────────────────────────────────────────────────
@@ -536,10 +518,19 @@ class MazeGame {
 
     // Show relevant HUD elements
     document.getElementById('hud-mode').textContent = this._modeName(this.gameMode);
-    if (this.gameMode === 'resource-management')
-      document.getElementById('resource-bar').classList.remove('hidden');
+
+    // Always show point/resource collector
+    document.getElementById('resource-bar').classList.remove('hidden');
+
     if (this.gameMode === 'sound-detection')
       document.getElementById('sound-meter').classList.remove('hidden');
+
+    // Force A-Frame resize
+    setTimeout(() => {
+      const scene = document.querySelector('a-scene');
+      if (scene && scene.resize) scene.resize();
+      window.dispatchEvent(new Event('resize'));
+    }, 50);
 
     // Wait for A-Frame scene to be ready
     const scene = document.querySelector('a-scene');
@@ -596,19 +587,10 @@ class MazeGame {
   // ─── Texture Injection ──────────────────────────────────────────────────────
 
   _injectTextures() {
-    const assets = document.getElementById('a-assets');
-
-    const wallImg = document.createElement('img');
-    wallImg.id = 'wall-tex'; wallImg.src = makeWallTexture();
-    assets.appendChild(wallImg); this.wallTexSrc = '#wall-tex';
-
-    const floorImg = document.createElement('img');
-    floorImg.id = 'floor-tex'; floorImg.src = makeFloorTexture();
-    assets.appendChild(floorImg); this.floorTexSrc = '#floor-tex';
-
-    const ceilImg = document.createElement('img');
-    ceilImg.id = 'ceil-tex'; ceilImg.src = makeCeilingTexture();
-    assets.appendChild(ceilImg); this.ceilTexSrc = '#ceil-tex';
+    // Set material src URL directly to the generated data URI
+    this.wallTexSrc = `url(${makeWallTexture()})`;
+    this.floorTexSrc = `url(${makeFloorTexture()})`;
+    this.ceilTexSrc = `url(${makeCeilingTexture()})`;
   }
 
   // ─── Maze Building ──────────────────────────────────────────────────────────
@@ -622,12 +604,12 @@ class MazeGame {
         const cell = this.maze[y][x];
         const cx = x * C, cz = y * C;
 
-        if (cell.top)    this._addWall(container, cx + C/2, H/2, cz,     C + T, H, T);
-        if (cell.left)   this._addWall(container, cx,       H/2, cz + C/2, T,   H, C + T);
-        if (x === this.mazeW-1 && cell.right)
-          this._addWall(container, cx + C, H/2, cz + C/2, T, H, C + T);
-        if (y === this.mazeH-1 && cell.bottom)
-          this._addWall(container, cx + C/2, H/2, cz + C, C + T, H, T);
+        if (cell.top) this._addWall(container, cx + C / 2, H / 2, cz, C + T, H, T);
+        if (cell.left) this._addWall(container, cx, H / 2, cz + C / 2, T, H, C + T);
+        if (x === this.mazeW - 1 && cell.right)
+          this._addWall(container, cx + C, H / 2, cz + C / 2, T, H, C + T);
+        if (y === this.mazeH - 1 && cell.bottom)
+          this._addWall(container, cx + C / 2, H / 2, cz + C, C + T, H, T);
       }
     }
   }
@@ -636,7 +618,7 @@ class MazeGame {
     const el = document.createElement('a-box');
     el.setAttribute('position', `${x} ${y} ${z}`);
     el.setAttribute('width', w); el.setAttribute('height', h); el.setAttribute('depth', d);
-    el.setAttribute('material', `src: ${this.wallTexSrc}; roughness: 0.95; metalness: 0.05; repeat: ${w > d ? Math.ceil(w/2) : 1} ${Math.ceil(h/2)}; color: #c89050; shadow`);
+    el.setAttribute('material', `src: ${this.wallTexSrc}; roughness: 0.95; metalness: 0.05; repeat: ${w > d ? Math.ceil(w / 2) : 1} ${Math.ceil(h / 2)}; color: #c89050; shadow`);
     el.setAttribute('shadow', 'cast: true; receive: true');
     parent.appendChild(el);
   }
@@ -645,10 +627,10 @@ class MazeGame {
     const container = document.getElementById('maze-container');
     const totalW = this.mazeW * this.CELL, totalH = this.mazeH * this.CELL;
     const floor = document.createElement('a-plane');
-    floor.setAttribute('position', `${totalW/2} 0 ${totalH/2}`);
+    floor.setAttribute('position', `${totalW / 2} 0 ${totalH / 2}`);
     floor.setAttribute('rotation', '-90 0 0');
     floor.setAttribute('width', totalW + 2); floor.setAttribute('height', totalH + 2);
-    floor.setAttribute('material', `src: ${this.floorTexSrc}; roughness: 0.9; metalness: 0.1; repeat: ${this.mazeW} ${this.mazeH}; color: #c07830`);
+    floor.setAttribute('material', `src: ${this.floorTexSrc}; roughness: 0.4; metalness: 0.4; repeat: ${this.mazeW} ${this.mazeH}; color: #ffffff`);
     floor.setAttribute('shadow', 'receive: true');
     container.appendChild(floor);
   }
@@ -657,10 +639,10 @@ class MazeGame {
     const container = document.getElementById('maze-container');
     const totalW = this.mazeW * this.CELL, totalH = this.mazeH * this.CELL;
     const ceil = document.createElement('a-plane');
-    ceil.setAttribute('position', `${totalW/2} ${this.WALL_H} ${totalH/2}`);
+    ceil.setAttribute('position', `${totalW / 2} ${this.WALL_H} ${totalH / 2}`);
     ceil.setAttribute('rotation', '90 0 0');
     ceil.setAttribute('width', totalW + 2); ceil.setAttribute('height', totalH + 2);
-    ceil.setAttribute('material', `src: ${this.ceilTexSrc}; roughness: 1; color: #503820; repeat: ${this.mazeW} ${this.mazeH}`);
+    ceil.setAttribute('material', `src: ${this.ceilTexSrc}; roughness: 1; color: #ffffff; repeat: ${this.mazeW} ${this.mazeH}`);
     container.appendChild(ceil);
 
     // Scattered ceiling torches
@@ -672,7 +654,7 @@ class MazeGame {
         const wz = y * this.CELL + this.CELL * 0.5;
         const light = document.createElement('a-entity');
         light.setAttribute('position', `${wx} ${this.WALL_H - 0.1} ${wz}`);
-        light.setAttribute('light', `type: point; color: #ff8833; intensity: 0.6; distance: ${this.CELL * 3}; decay: 2`);
+        light.setAttribute('light', `type: point; color: #00aaff; intensity: 1.0; distance: ${this.CELL * 3}; decay: 2`);
         container.appendChild(light);
       }
     }
@@ -737,7 +719,7 @@ class MazeGame {
       }
       case 'exit': {
         el = document.createElement('a-entity');
-        el.setAttribute('position', `${wx} ${this.WALL_H/2} ${wz}`);
+        el.setAttribute('position', `${wx} ${this.WALL_H / 2} ${wz}`);
         const gate = document.createElement('a-box');
         gate.setAttribute('width', String(this.CELL * 0.6));
         gate.setAttribute('height', String(this.WALL_H * 0.85));
@@ -756,6 +738,27 @@ class MazeGame {
         txt.setAttribute('scale', '1.5 1.5 1.5');
         el.appendChild(txt);
         el.setAttribute('data-exit', 'true');
+        break;
+      }
+      case 'portal': {
+        el = document.createElement('a-entity');
+        el.setAttribute('position', `${wx} 1.5 ${wz}`);
+
+        const ring = document.createElement('a-torus');
+        ring.setAttribute('radius', '0.8'); ring.setAttribute('radius-tubular', '0.05');
+        ring.setAttribute('material', 'color: #aa55ff; emissive: #8833ff; emissiveIntensity: 2');
+        ring.setAttribute('animation', 'property: rotation; to: 0 360 0; loop: true; dur: 4000; easing: linear');
+        el.appendChild(ring);
+
+        const innerGlow = document.createElement('a-sphere');
+        innerGlow.setAttribute('radius', '0.7');
+        innerGlow.setAttribute('material', 'color: #aa55ff; opacity: 0.3; transparent: true; emissive: #aa55ff');
+        innerGlow.setAttribute('animation', 'property: material.opacity; to: 0.6; dir: alternate; loop: true; dur: 800');
+        el.appendChild(innerGlow);
+
+        const pLight = document.createElement('a-entity');
+        pLight.setAttribute('light', 'type: point; color: #aa55ff; intensity: 1.5; distance: 4; decay: 2');
+        el.appendChild(pLight);
         break;
       }
     }
@@ -856,14 +859,14 @@ class MazeGame {
   }
 
   _skinTone() {
-    const tones = ['#f5cba7','#e8b089','#c68642','#8d5524','#f0d9b5'];
+    const tones = ['#f5cba7', '#e8b089', '#c68642', '#8d5524', '#f0d9b5'];
     return tones[Math.floor(Math.random() * tones.length)];
   }
 
   _darken(hex) {
     try {
-      const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
-      return `rgb(${Math.floor(r*0.5)},${Math.floor(g*0.5)},${Math.floor(b*0.5)})`;
+      const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+      return `rgb(${Math.floor(r * 0.5)},${Math.floor(g * 0.5)},${Math.floor(b * 0.5)})`;
     } catch { return '#333'; }
   }
 
@@ -873,7 +876,7 @@ class MazeGame {
     const wx = position.x * this.CELL + this.CELL * 0.5;
     const wz = position.z * this.CELL + this.CELL * 0.5;
     el.setAttribute('position', `${wx} 0 ${wz}`);
-    el.setAttribute('rotation', `0 ${(rotation || 0) * (180/Math.PI)} 0`);
+    el.setAttribute('rotation', `0 ${(rotation || 0) * (180 / Math.PI)} 0`);
 
     // Leg bob animation
     const legEls = el.querySelectorAll('[data-part="leg"]');
@@ -902,10 +905,111 @@ class MazeGame {
       if (this.sceneReady && this.isAlive) {
         this._processMovement();
         this._checkInteractHint();
+        this._updateMinimap();
+        this._checkCatch();
       }
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
+  }
+
+  _updateMinimap() {
+    if (!this.maze || !this.sceneReady) return;
+    const canvas = document.getElementById('minimap-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+
+    // Clear
+    ctx.fillStyle = 'rgba(10, 6, 18, 0.95)';
+    ctx.fillRect(0, 0, w, h);
+
+    const cw = w / this.mazeW;
+    const ch = h / this.mazeH;
+
+    // Draw maze
+    ctx.strokeStyle = '#c8860a';
+    ctx.lineWidth = 1;
+    for (let y = 0; y < this.mazeH; y++) {
+      for (let x = 0; x < this.mazeW; x++) {
+        const cell = this.maze[y]?.[x];
+        if (!cell) continue;
+        if (cell.top) { ctx.beginPath(); ctx.moveTo(x * cw, y * ch); ctx.lineTo((x + 1) * cw, y * ch); ctx.stroke(); }
+        if (cell.left) { ctx.beginPath(); ctx.moveTo(x * cw, y * ch); ctx.lineTo(x * cw, (y + 1) * ch); ctx.stroke(); }
+        if (x === this.mazeW - 1 && cell.right) { ctx.beginPath(); ctx.moveTo((x + 1) * cw, y * ch); ctx.lineTo((x + 1) * cw, (y + 1) * ch); ctx.stroke(); }
+        if (y === this.mazeH - 1 && cell.bottom) { ctx.beginPath(); ctx.moveTo(x * cw, (y + 1) * ch); ctx.lineTo((x + 1) * cw, (y + 1) * ch); ctx.stroke(); }
+      }
+    }
+
+    // Draw players
+    this.players.forEach((p, id) => {
+      if (!p.isAlive) return;
+
+      let px, py, rot;
+
+      // Local live movement tracking for the Minimap (bypasses server delay)
+      if (id === this.playerId) {
+        const rig = document.getElementById('camera-rig');
+        const cam = document.getElementById('player-camera');
+        if (!rig || !cam) return;
+        const pos = rig.object3D.position;
+        const gridX = (pos.x - this.CELL * 0.5) / this.CELL;
+        const gridZ = (pos.z - this.CELL * 0.5) / this.CELL;
+        px = gridX * cw + cw / 2;
+        py = gridZ * ch + ch / 2;
+        rot = cam.object3D.rotation.y;
+      } else {
+        const posZ = p.position.z !== undefined ? p.position.z : p.position.y;
+        px = p.position.x * cw + cw / 2;
+        py = posZ * ch + ch / 2;
+        rot = p.rotation || 0;
+      }
+
+      ctx.save();
+      ctx.translate(px, py);
+
+      if (id === this.playerId) {
+        ctx.fillStyle = this.role === 'hunter' ? '#ff3333' : '#ffffff';
+        // Draw directional triangle
+        ctx.rotate(-rot);
+        ctx.beginPath();
+        ctx.moveTo(0, -cw * 0.6);
+        ctx.lineTo(cw * 0.4, cw * 0.5);
+        ctx.lineTo(-cw * 0.4, cw * 0.5);
+        ctx.fill();
+        // If hunter, draw "H" in center of indicator
+        if (this.role === 'hunter') {
+          ctx.fillStyle = '#111';
+          ctx.font = `bold ${cw * 0.55}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('H', 0, 0);
+        }
+      } else if (p.role === 'hunter') {
+        ctx.fillStyle = '#ff3333';
+        // Draw a larger red square or 'H'
+        ctx.fillRect(-cw * 0.4, -cw * 0.4, cw * 0.8, cw * 0.8);
+        ctx.fillStyle = '#000';
+        ctx.font = `bold ${cw * 0.7}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('H', 0, 0);
+      } else {
+        ctx.fillStyle = '#44ff88';
+        ctx.beginPath();
+        ctx.arc(0, 0, cw * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.rotate(-rot);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(0, -cw * 0.4);
+        ctx.lineTo(cw * 0.15, 0);
+        ctx.lineTo(-cw * 0.15, 0);
+        ctx.fill();
+      }
+      ctx.restore();
+    });
   }
 
   _processMovement() {
@@ -919,15 +1023,15 @@ class MazeGame {
     const cam3D = cam.object3D;
 
     let dx = 0, dz = 0;
-    if (this.keys['KeyW'] || this.keys['ArrowUp'])    dz -= 1;
-    if (this.keys['KeyS'] || this.keys['ArrowDown'])   dz += 1;
-    if (this.keys['KeyA'] || this.keys['ArrowLeft'])   dx -= 1;
-    if (this.keys['KeyD'] || this.keys['ArrowRight'])  dx += 1;
+    if (this.keys['KeyW'] || this.keys['ArrowUp']) dz -= 1;
+    if (this.keys['KeyS'] || this.keys['ArrowDown']) dz += 1;
+    if (this.keys['KeyA'] || this.keys['ArrowLeft']) dx -= 1;
+    if (this.keys['KeyD'] || this.keys['ArrowRight']) dx += 1;
 
     if (dx === 0 && dz === 0) return;
 
     // Normalize
-    const len = Math.sqrt(dx*dx + dz*dz);
+    const len = Math.sqrt(dx * dx + dz * dz);
     dx /= len; dz /= len;
 
     // Rotate by camera yaw
@@ -954,6 +1058,14 @@ class MazeGame {
     if (now - this.lastPosSent > 50) {
       const gridX = (cx - this.CELL * 0.5) / this.CELL;
       const gridZ = (cz - this.CELL * 0.5) / this.CELL;
+
+      // Update local tracking for self Minimap draw
+      const me = this.players.get(this.playerId);
+      if (me) {
+        me.position = { x: gridX, z: gridZ };
+        me.rotation = yaw;
+      }
+
       this.socket.emit('player-move', {
         position: { x: gridX, z: gridZ },
         rotation: yaw
@@ -963,39 +1075,47 @@ class MazeGame {
   }
 
   _collide(ox, oz, nx, nz) {
-    const R = 0.38; // player collision radius
+    const R = 0.22; // very generous collision radius
     const C = this.CELL;
+    let fx = nx, fz = nz;
 
-    const tryX = (testX) => {
-      const gx = Math.floor((testX + (testX > ox ? R : -R)) / C);
-      const gz = Math.floor(oz / C);
-      if (gx < 0 || gx >= this.mazeW || gz < 0 || gz >= this.mazeH) return false;
-      const curGx = Math.floor(ox / C);
-      if (gx === curGx) return true;
-      const cell = this.maze[gz]?.[curGx];
-      if (!cell) return false;
-      if (gx > curGx) return !cell.right;
-      if (gx < curGx) return !cell.left;
-      return true;
-    };
+    const curGx = Math.floor(ox / C);
+    const curGz = Math.floor(oz / C);
+    const cell = this.maze[curGz]?.[curGx];
 
-    const tryZ = (testZ) => {
-      const gx = Math.floor(nx / C);
-      const gz = Math.floor((testZ + (testZ > oz ? R : -R)) / C);
-      if (gx < 0 || gx >= this.mazeW || gz < 0 || gz >= this.mazeH) return false;
-      const curGz = Math.floor(oz / C);
-      if (gz === curGz) return true;
-      const useGx = Math.floor(nx / C);
-      const cell = this.maze[curGz]?.[useGx];
-      if (!cell) return false;
-      if (gz > curGz) return !cell.bottom;
-      if (gz < curGz) return !cell.top;
-      return true;
-    };
+    if (!cell) return { x: ox, z: oz };
 
-    const finalX = tryX(nx) ? nx : ox;
-    const finalZ = tryZ(nz) ? nz : oz;
-    return { x: finalX, z: finalZ };
+    const cLeft = curGx * C, cRight = cLeft + C;
+    const cTop = curGz * C, cBottom = cTop + C;
+
+    // Evaluate X
+    if (nx > ox && cell.right && nx + R > cRight) fx = cRight - R - 0.001;
+    if (nx < ox && cell.left && nx - R < cLeft) fx = cLeft + R + 0.001;
+
+    // Evaluate Z
+    if (nz > oz && cell.bottom && nz + R > cBottom) fz = cBottom - R - 0.001;
+    if (nz < oz && cell.top && nz - R < cTop) fz = cTop + R + 0.001;
+
+    // Cross-cell sliding (sliding into walls of adjacent cells)
+    const newGx = Math.floor(fx / C);
+    const newGz = Math.floor(fz / C);
+
+    if (newGx !== curGx) {
+      const adjCell = this.maze[curGz]?.[newGx];
+      if (adjCell) {
+        if (fz > oz && adjCell.bottom && fz + R > cBottom) fz = cBottom - R - 0.001;
+        if (fz < oz && adjCell.top && fz - R < cTop) fz = cTop + R + 0.001;
+      }
+    }
+    if (newGz !== curGz) {
+      const adjCell = this.maze[newGz]?.[curGx];
+      if (adjCell) {
+        if (fx > ox && adjCell.right && fx + R > cRight) fx = cRight - R - 0.001;
+        if (fx < ox && adjCell.left && fx - R < cLeft) fx = cLeft + R + 0.001;
+      }
+    }
+
+    return { x: fx, z: fz };
   }
 
   _teleport(wx, wz) {
@@ -1008,12 +1128,18 @@ class MazeGame {
   _tryInteract() {
     if (!this.isAlive || !this.sceneReady) return;
     const rig = document.getElementById('camera-rig');
-    if (!rig) return;
+    const cam = document.getElementById('player-camera');
+    if (!rig || !cam) return;
+
     const pos = rig.object3D.position;
     const gridX = (pos.x - this.CELL * 0.5) / this.CELL;
     const gridZ = (pos.z - this.CELL * 0.5) / this.CELL;
-    // Interaction is handled server-side via proximity in player-move
-    // This is just for UI feedback
+
+    // Explicitly send proximity check so items are collected if the player is just standing near them
+    this.socket.emit('player-move', {
+      position: { x: gridX, z: gridZ },
+      rotation: cam.object3D.rotation.y
+    });
   }
 
   _checkInteractHint() {
@@ -1029,10 +1155,37 @@ class MazeGame {
         if (Math.hypot(obj.x - gridX, obj.y - gridZ) < 2) showHint = true;
       }
       if ((obj.type === 'switch' || obj.type === 'resource' || obj.type === 'health') && !obj.collected && !obj.activated) {
-        if (Math.hypot(obj.x - gridX, obj.y - gridZ) < 1.5) showHint = true;
+        if (Math.hypot(obj.x - gridX, obj.y - gridZ) < 1.6) showHint = true;
       }
     });
-    document.getElementById('interact-hint').classList.toggle('hidden', !showHint);
+    const hintEl = document.getElementById('interact-hint');
+    if (hintEl) hintEl.classList.toggle('hidden', !showHint);
+  }
+
+  _checkCatch() {
+    if (this.role !== 'hunter' || !this.isAlive || !this.sceneReady) return;
+    const rig = document.getElementById('camera-rig');
+    if (!rig) return;
+
+    // Throttle emitting
+    const now = Date.now();
+    if (this.lastCatchSent && now - this.lastCatchSent < 1000) return;
+
+    const pos = rig.object3D.position;
+    const myGX = (pos.x - this.CELL * 0.5) / this.CELL;
+    const myGZ = (pos.z - this.CELL * 0.5) / this.CELL;
+
+    this.players.forEach((p, id) => {
+      if (!p.isAlive || p.role === 'hunter' || id === this.playerId) return;
+      const pz = p.position.z !== undefined ? p.position.z : p.position.y;
+
+      const dist = Math.hypot(p.position.x - myGX, pz - myGZ);
+      // If survivor is very close on our local screen, send authoritative catch
+      if (dist < 1.8) {
+        this.socket.emit('catch-survivor', { targetId: id });
+        this.lastCatchSent = now;
+      }
+    });
   }
 
   // ─── Abilities ──────────────────────────────────────────────────────────────
@@ -1052,12 +1205,12 @@ class MazeGame {
       targetId: null
     });
 
-    const cd = { trap:8000, 'fake-corpse':12000, shadow:20000, vent:25000, 'fake-footsteps':10000 }[type] || 10000;
+    const cd = { trap: 8000, 'fake-corpse': 12000, shadow: 20000, vent: 25000, 'fake-footsteps': 10000 }[type] || 10000;
     this._startCooldown(type, cd);
   }
 
   _startCooldown(type, ms) {
-    const map = { trap:'ab-trap', 'fake-corpse':'ab-corpse', shadow:'ab-shadow', vent:'ab-vent', 'fake-footsteps':'ab-footsteps' };
+    const map = { trap: 'ab-trap', 'fake-corpse': 'ab-corpse', shadow: 'ab-shadow', vent: 'ab-vent', 'fake-footsteps': 'ab-footsteps' };
     const el = document.getElementById(map[type]);
     if (!el) return;
     el.classList.add('cooldown');
@@ -1107,7 +1260,7 @@ class MazeGame {
     const el = document.createElement('a-entity');
     el.id = `corpse-${data.id}`;
     el.setAttribute('position', `${wx} 0 ${wz}`);
-    el.setAttribute('rotation', `0 ${Math.random()*360} 0`);
+    el.setAttribute('rotation', `0 ${Math.random() * 360} 0`);
 
     const body = document.createElement('a-cylinder');
     body.setAttribute('height', '0.3'); body.setAttribute('radius', '0.25');
@@ -1145,13 +1298,13 @@ class MazeGame {
 
   _applyFog(level) {
     const scene = document.querySelector('a-scene');
-    const density = 0.018 + level * 0.065;
-    scene.setAttribute('fog', `type: exponential; color: #080408; density: ${density}`);
-    const torchDist = Math.max(4, 14 - level * 10);
-    const torchInten = Math.max(0.8, 2.8 - level * 1.5);
+    const density = 0.002 + level * 0.015;
+    scene.setAttribute('fog', `type: exponential; color: #020617; density: ${density}`);
+    const torchDist = Math.max(10, 25 - level * 10);
+    const torchInten = Math.max(1.5, 3.5 - level * 1.5);
     const torchEl = document.getElementById('torch-light');
     if (torchEl) {
-      torchEl.setAttribute('light', `type: point; color: #ffaa44; intensity: ${torchInten}; distance: ${torchDist}; decay: 2`);
+      torchEl.setAttribute('light', `type: point; color: #aaddff; intensity: ${torchInten}; distance: ${torchDist}; decay: 1.5`);
     }
   }
 
@@ -1198,7 +1351,7 @@ class MazeGame {
   _updateTimer(secs) {
     const el = document.getElementById('hud-timer');
     const m = Math.floor(secs / 60), s = secs % 60;
-    el.textContent = `${m}:${s.toString().padStart(2,'0')}`;
+    el.textContent = `${m}:${s.toString().padStart(2, '0')}`;
     el.classList.toggle('urgent', secs < 30);
   }
 
@@ -1281,10 +1434,10 @@ class MazeGame {
       document.getElementById('result').classList.remove('hidden');
 
       const isWinner = (data.winner === 'survivors' && this.role === 'survivor') ||
-                       (data.winner === 'hunter'    && this.role === 'hunter');
+        (data.winner === 'hunter' && this.role === 'hunter');
 
-      const icons = { survivors:'🏃', hunter:'🗡', timeout:'⏱' };
-      const titles = { survivors:'SURVIVORS WIN', hunter:'HUNTER WINS', timeout:'TIME\'S UP' };
+      const icons = { survivors: '🏃', hunter: '🗡', timeout: '⏱' };
+      const titles = { survivors: 'SURVIVORS WIN', hunter: 'HUNTER WINS', timeout: 'TIME\'S UP' };
 
       document.getElementById('result-icon').textContent = icons[data.winner] || '🏆';
       document.getElementById('result-title').textContent = titles[data.winner] || 'GAME OVER';
