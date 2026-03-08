@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎮 LABYRINTH — 3D Multiplayer Maze</title>
+<link rel="stylesheet" href="style.css">
+
+<!-- A-Frame 1.4.2 -->
+<script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+<!-- Socket.io -->
+<script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+
+<!-- ══════════════ LOBBY OVERLAY ══════════════ -->
+<div id="lobby" class="overlay">
+  <div class="lobby-bg">
+    <div class="fog-particle" style="--d:0s;--x:10%;--s:80px"></div>
+    <div class="fog-particle" style="--d:2s;--x:30%;--s:120px"></div>
+    <div class="fog-particle" style="--d:4s;--x:60%;--s:90px"></div>
+    <div class="fog-particle" style="--d:1s;--x:80%;--s:110px"></div>
+    <div class="fog-particle" style="--d:3s;--x:50%;--s:100px"></div>
+  </div>
+  <div class="lobby-card">
+    <div class="game-logo">
+      <span class="logo-icon">🏚</span>
+      <h1>LABYRINTH</h1>
+      <p class="logo-sub">3D Multiplayer Survival</p>
+    </div>
+
+    <!-- Name Input -->
+    <div id="name-section" class="section">
+      <label>YOUR NAME</label>
+      <input type="text" id="player-name" placeholder="Enter your name…" maxlength="16" autocomplete="off">
+      <div class="btn-row">
+        <button class="btn btn-gold" onclick="game.showCreateJoin('create')">Create Room</button>
+        <button class="btn btn-ghost" onclick="game.showCreateJoin('join')">Join Room</button>
+      </div>
+    </div>
+
+    <!-- Create/Join Panel -->
+    <div id="create-join-section" class="section hidden">
+      <div id="join-panel" class="hidden">
+        <label>ROOM CODE</label>
+        <input type="text" id="room-code-input" placeholder="XXXXXX" maxlength="6"
+          style="text-transform:uppercase;letter-spacing:0.2em;font-size:1.4rem;text-align:center">
+      </div>
+      <div id="mode-panel" class="hidden">
+        <label>GAME MODE</label>
+        <div class="mode-grid">
+          <div class="mode-card active" data-mode="timer" onclick="game.selectMode(this)">
+            <span>⏱</span><b>Timer</b><small>Survive 5 min</small>
+          </div>
+          <div class="mode-card" data-mode="switch-exit" onclick="game.selectMode(this)">
+            <span>🔌</span><b>Switch Exit</b><small>Activate switches</small>
+          </div>
+          <div class="mode-card" data-mode="resource-management" onclick="game.selectMode(this)">
+            <span>💎</span><b>Resources</b><small>Collect items</small>
+          </div>
+          <div class="mode-card" data-mode="battle-royale" onclick="game.selectMode(this)">
+            <span>⚔</span><b>Battle Royale</b><small>Last one standing</small>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-gold" id="confirm-btn" onclick="game.confirmRoom()">Confirm</button>
+      <button class="btn btn-ghost" onclick="game.showCreateJoin(null)">← Back</button>
+    </div>
+
+    <!-- Waiting Room -->
+    <div id="waiting-section" class="section hidden">
+      <div class="room-header">
+        <span>ROOM: </span><span class="room-code-display" id="room-code-display">——</span>
+      </div>
+      <div class="mode-badge-lobby" id="mode-badge-lobby">Timer Mode</div>
+      <div id="player-list-lobby" class="player-list"></div>
+      <div class="action-row">
+        <button class="btn btn-pulse" id="ready-btn" onclick="game.toggleReady()">Ready Up</button>
+        <button class="btn btn-gold hidden" id="start-btn" onclick="game.startGame()">Start Game</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="error-toast hidden" id="error-toast"></div>
+</div>
+
+<!-- ══════════════ RESULT OVERLAY ══════════════ -->
+<div id="result" class="overlay hidden">
+  <div class="result-card">
+    <div id="result-icon" class="result-icon">🏆</div>
+    <h2 id="result-title">SURVIVORS WIN</h2>
+    <p id="result-subtitle"></p>
+    <div id="result-stats" class="result-stats"></div>
+    <button class="btn btn-gold" onclick="location.reload()">Play Again</button>
+  </div>
+</div>
+
+<!-- ══════════════ HUD ══════════════ -->
+<div id="hud" class="hidden">
+  <!-- Timer & Mode -->
+  <div class="hud-top">
+    <div class="hud-timer" id="hud-timer">5:00</div>
+    <div class="hud-mode" id="hud-mode">Timer</div>
+    <div class="hud-fog" id="hud-fog">FOG <span id="fog-bar-inner" class="fog-bar-fill"></span></div>
+  </div>
+
+  <!-- Role badge -->
+  <div class="role-badge" id="role-badge"></div>
+
+  <!-- Ability bar (Hunter) -->
+  <div class="ability-bar hidden" id="ability-bar">
+    <div class="ability-btn" id="ab-trap"        title="Place Trap [1]"         onclick="game.useAbility('trap')">🪤<span>Trap</span></div>
+    <div class="ability-btn" id="ab-corpse"      title="Fake Corpse [2]"        onclick="game.useAbility('fake-corpse')">💀<span>Corpse</span></div>
+    <div class="ability-btn" id="ab-shadow"      title="Shadow Mode [3]"        onclick="game.useAbility('shadow')">👁<span>Shadow</span></div>
+    <div class="ability-btn" id="ab-vent"        title="Vent Teleport [4]"      onclick="game.useAbility('vent')">🌀<span>Vent</span></div>
+    <div class="ability-btn" id="ab-footsteps"   title="Fake Footsteps [5]"     onclick="game.useAbility('fake-footsteps')">👣<span>Decoy</span></div>
+  </div>
+
+  <!-- Player list -->
+  <div class="hud-players" id="hud-players"></div>
+
+  <!-- Resource bar -->
+  <div class="resource-bar hidden" id="resource-bar">
+    <span>💎</span><span id="resource-count">0</span>
+  </div>
+
+  <!-- Sound meter -->
+  <div class="sound-meter hidden" id="sound-meter">
+    <span>🔊</span>
+    <div class="sound-ripple" id="sound-ripple"></div>
+  </div>
+
+  <!-- Crosshair -->
+  <div class="crosshair">+</div>
+
+  <!-- Interaction prompt -->
+  <div class="interact-hint hidden" id="interact-hint">Press [E] to interact</div>
+
+  <!-- Chat -->
+  <div class="chat-box" id="chat-box"></div>
+  <div class="chat-input-row hidden" id="chat-input-row">
+    <input type="text" id="chat-input" placeholder="Say something…" maxlength="120">
+    <button onclick="game.sendChat()">Send</button>
+  </div>
+
+  <!-- Controls hint -->
+  <div class="controls-hint">
+    WASD Move · Mouse Look · E Interact · T Chat · Esc Cursor
+  </div>
+</div>
+
+<!-- 3D SCENE IS INJECTED DYNAMICALLY BY game.js WHEN GAME STARTS -->
+<div id="scene-mount"></div>
+
+<script src="sounds.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
